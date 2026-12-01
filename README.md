@@ -68,8 +68,67 @@ The gateway handles Swarm storage, stamp management, and notary signing — it h
 **Direct to blockchain** (SDK, CLI, and MCP Server):
 
 - **Blockchain anchoring** — register data hashes on the DataProvenance smart contract (anchoring/contracts on Base Sepolia testnet)
-- **Transformation lineage** — record data transformations and merges, building a provenance DAG
+- **Transformation lineage** — record data transformations and merges, building a provenance DAG. See [Lineage](#lineage).
 - **Storage references** — bidirectional lookup between Swarm hashes and external storage identifiers
+
+## Lineage
+
+Lineage records that one dataset was transformed into another, or that several datasets were merged into one. You can then read back the chain of linked records for a hash.
+
+- Writes need a wallet with Base Sepolia test ETH. Reads send no transaction and cost nothing.
+- Each source hash must already be anchored, owned by your wallet, and active.
+- Do not anchor the new hash first. The transform or merge registers it, and fails with "New data hash already exists" if it is already registered.
+- Always give a description. The contract rejects an empty one.
+
+**CLI** (install with the `[blockchain]` extra, see [Quick Start](#cli-python)):
+
+```bash
+# Write: needs PROVENANCE_WALLET_KEY set to a wallet with Base Sepolia test ETH
+swarm-prov-upload chain transform <original_hash> <new_hash> -d "Removed PII"
+swarm-prov-upload chain merge <hash1> <hash2> <new_hash> -d "Merged EU and US data"
+
+# Read: sends no transaction, but the CLI still needs PROVENANCE_WALLET_KEY set
+swarm-prov-upload chain get <hash> --follow
+```
+
+The CLI needs `PROVENANCE_WALLET_KEY` for `chain` commands, including reads ([CLI #140](https://github.com/datafund/swarm_provenance_CLI/issues/140)). The key does not need test ETH for a read.
+
+**MCP server** (needs `CHAIN_ENABLED=true`):
+
+```json
+{ "name": "record_transform", "arguments": { "original_hash": "<original_hash>", "new_hash": "<new_hash>", "description": "Removed PII" } }
+```
+
+```json
+{ "name": "get_provenance_chain", "arguments": { "swarm_hash": "<hash>" } }
+```
+
+`record_transform` and `record_merge_transform` need `PROVENANCE_WALLET_KEY` set to a wallet with Base Sepolia test ETH. `get_provenance_chain` needs no wallet.
+
+**SDK** (needs `viem`):
+
+```typescript
+import { ChainClient, fromPrivateKey } from '@datafund/swarm-provenance/chain';
+
+// Read: no wallet needed
+const reader = new ChainClient({ chain: 'base-sepolia' });
+const records = await reader.getProvenanceChain('<hash>');
+
+// Write: needs a wallet with Base Sepolia test ETH
+const signer = await fromPrivateKey(privateKey, 'https://sepolia.base.org');
+const chain = new ChainClient({ chain: 'base-sepolia', signer });
+await chain.recordTransformation(originalHash, newHash, 'Removed PII');
+await chain.mergeTransform([hash1, hash2], newHash, 'Merged EU and US data');
+```
+
+All three clients use contract v4 (`0x3945aDfd5Df9ab2F5cB4Ca0eb3D4384CC3650322`) on Base Sepolia by default. With the CLI and MCP server, use contract v3 or v4. They cannot read records on v1 or v2 ([CLI #281](https://github.com/datafund/swarm_provenance_CLI/issues/281), [MCP #296](https://github.com/datafund/swarm_provenance_MCP/issues/296)).
+
+More detail:
+
+- SDK: [Blockchain Anchoring](https://github.com/datafund/swarm_provenance_SDK#blockchain-anchoring-chain)
+- CLI: [Transformation lineage](https://github.com/datafund/swarm_provenance_CLI/blob/main/docs/chain-workflows.md#transformation-lineage)
+- MCP server: [`record_transform`](https://github.com/datafund/swarm_provenance_MCP#record_transform-optional--requires-chain_enabledtrue-and-provenance_wallet_key), [`record_merge_transform`](https://github.com/datafund/swarm_provenance_MCP#record_merge_transform-optional--requires-chain_enabledtrue-and-provenance_wallet_key), [`get_provenance_chain`](https://github.com/datafund/swarm_provenance_MCP#get_provenance_chain-optional--requires-chain_enabledtrue) and [SKILLS.md](https://github.com/datafund/swarm_provenance_MCP/blob/main/SKILLS.md)
+- Contract: [ConsentsBasedDataProvenance](https://github.com/datafund/ConsentsBasedDataProvenance)
 
 ## Quick Start
 
