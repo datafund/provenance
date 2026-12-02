@@ -93,7 +93,7 @@ swarm-prov-upload chain get <hash> --follow
 
 The CLI needs `PROVENANCE_WALLET_KEY` for `chain` commands, including reads ([CLI #140](https://github.com/datafund/swarm_provenance_CLI/issues/140)). The key does not need test ETH for a read.
 
-**MCP server** (needs `CHAIN_ENABLED=true`):
+**MCP server** (recording needs `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY`; reading the lineage works without them):
 
 ```json
 { "name": "record_transform", "arguments": { "original_hash": "<original_hash>", "new_hash": "<new_hash>", "description": "Removed PII" } }
@@ -127,7 +127,7 @@ More detail:
 
 - SDK: [Blockchain Anchoring](https://github.com/datafund/swarm_provenance_SDK#blockchain-anchoring-chain)
 - CLI: [Transformation lineage](https://github.com/datafund/swarm_provenance_CLI/blob/main/docs/chain-workflows.md#transformation-lineage)
-- MCP server: [`record_transform`](https://github.com/datafund/swarm_provenance_MCP#record_transform-optional--requires-chain_enabledtrue-and-provenance_wallet_key), [`record_merge_transform`](https://github.com/datafund/swarm_provenance_MCP#record_merge_transform-optional--requires-chain_enabledtrue-and-provenance_wallet_key), [`get_provenance_chain`](https://github.com/datafund/swarm_provenance_MCP#get_provenance_chain-optional--requires-chain_enabledtrue) and [SKILLS.md](https://github.com/datafund/swarm_provenance_MCP/blob/main/SKILLS.md)
+- MCP server: [`record_transform`](https://github.com/datafund/swarm_provenance_MCP#record_transform-optional--requires-chain_enabledtrue-and-provenance_wallet_key), [`record_merge_transform`](https://github.com/datafund/swarm_provenance_MCP#record_merge_transform-optional--requires-chain_enabledtrue-and-provenance_wallet_key), [`get_provenance_chain`](https://github.com/datafund/swarm_provenance_MCP#get_provenance_chain-on-by-default-chain_enabledfalse-turns-it-off) and [SKILLS.md](https://github.com/datafund/swarm_provenance_MCP/blob/main/swarm_provenance_mcp/SKILLS.md)
 - Contract: [ConsentsBasedDataProvenance](https://github.com/datafund/ConsentsBasedDataProvenance)
 
 ## Quick Start
@@ -194,20 +194,19 @@ Add it to your MCP client, for example Claude Desktop (`claude_desktop_config.js
       "command": "uvx",
       "args": ["swarm-provenance-mcp"],
       "env": {
-        "SWARM_GATEWAY_URL": "https://provenance-gateway.datafund.io",
-        "CHAIN_ENABLED": "true"
+        "SWARM_GATEWAY_URL": "https://provenance-gateway.datafund.io"
       }
     }
   }
 }
 ```
 
-`CHAIN_ENABLED=true` turns on the on-chain tools (verify, anchor, lineage). The read-only ones need no wallet key. Without it the server lists only the storage tools.
+With no settings (0.3.2 and later) the server lists 15 tools: 10 for storage and 5 read-only chain tools (`verify_hash`, `get_provenance`, `get_provenance_chain`, `lookup_by_storage_ref`, `chain_health`), which need no wallet. To anchor hashes and record lineage, set `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY` (a funded Base Sepolia wallet); the server then lists 20 tools. `CHAIN_ENABLED=false` turns the chain tools off.
 
 Other ways to run it:
 
 - `pip install swarm-provenance-mcp`, then use `"command": "swarm-provenance-mcp"` with no `args`.
-- Docker: `"command": "docker"`, `"args": ["run", "-i", "--rm", "-e", "SWARM_GATEWAY_URL", "-e", "CHAIN_ENABLED", "ghcr.io/datafund/swarm-provenance-mcp:latest"]`.
+- Docker: `"command": "docker"`, `"args": ["run", "-i", "--rm", "-e", "SWARM_GATEWAY_URL", "ghcr.io/datafund/swarm-provenance-mcp:latest"]`.
 
 The MCP server uses the gateway's free tier; it cannot make x402 payments.
 
