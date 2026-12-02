@@ -135,7 +135,8 @@ More detail:
 ### SDK (TypeScript)
 
 ```bash
-pnpm add @datafund/swarm-provenance
+npm install @datafund/swarm-provenance
+# or: pnpm add @datafund/swarm-provenance
 ```
 
 ```typescript
@@ -146,21 +147,17 @@ const result = await client.upload('Hello, World!', { standard: 'v1' });
 console.log('Reference:', result.reference);
 ```
 
-The SDK's default payment mode is `payment: 'free'`, which uses the gateway's free tier. SDK x402 payments (`payment: { wallet }`) default to Base Sepolia, so paying on the production gateway needs the Base mainnet network: `payment: { wallet, network: 'eip155:8453', v1Network: 'base' }`. That spends real USDC.
+The SDK's default payment mode is `payment: 'free'`, which uses the gateway's free tier. SDK x402 payments (`payment: { wallet }`) default to Base Sepolia, so paying on the production gateway needs the Base mainnet network and a spending cap: `payment: { wallet, network: 'eip155:8453', maxAmount: '<USDC>' }`. That spends real USDC. From 0.7.0, `maxAmount` is required on every network except Base Sepolia.
 
 ### CLI (Python)
 
-The CLI is not on PyPI. Install it from a release tag:
-
 ```bash
-pip install "swarm-provenance-uploader @ git+https://github.com/datafund/swarm_provenance_CLI@v0.11.0"
+pip install swarm-provenance-cli
 ```
 
-Paid use with x402 needs the `[x402]` extra: `pip install "swarm-provenance-uploader[x402] @ git+https://github.com/datafund/swarm_provenance_CLI@v0.11.0"`.
+The command is `swarm-prov-upload`. Paid use with x402 needs the `[x402]` extra, and blockchain anchoring with the `swarm-prov-upload chain` commands needs the `[blockchain]` extra: `pip install "swarm-provenance-cli[x402,blockchain]"`. The package was called `swarm-provenance-uploader` before 0.13.0 and was installed from git; use the new name.
 
-> **Warning:** the CLI's default gateway is production. Paid uploads (`--x402`) with the default gateway spend **real USDC on Base mainnet**. To test without real money, point the CLI at the staging gateway with `PROVENANCE_GATEWAY_URL=https://provenance-gateway.dev.datafund.io`, or use `--free` for the free tier. The CLI's x402 network defaults to `base-sepolia`, so paying on production also needs `X402_NETWORK=base`, or the global option `--x402-network base`, which goes before the command like `--free`: `swarm-prov-upload --x402 --x402-network base upload ...`.
-
-Blockchain anchoring with the `swarm-prov-upload chain` commands needs the `[blockchain]` extra: `pip install "swarm-provenance-uploader[blockchain] @ git+https://github.com/datafund/swarm_provenance_CLI@v0.11.0"`.
+> **Warning:** the CLI's default gateway is production. Paid uploads (`--x402`) with the default gateway spend **real USDC on Base mainnet**: from 0.13.0 the x402 network follows the gateway (`base` for production, `base-sepolia` for staging and other gateways). Paying on Base mainnet without a prompt needs an explicit per-payment limit, `--max-pay` or `X402_MAX_AUTO_PAY_USD`. To test without real money, point the CLI at the staging gateway with `PROVENANCE_GATEWAY_URL=https://provenance-gateway.dev.datafund.io`, or use `--free` for the free tier.
 
 ```bash
 # Upload a file on the free tier
@@ -182,30 +179,20 @@ On the production gateway the free pooled stamps have two daily limits: the pool
 
 ### MCP Server (AI Agents)
 
-**Option A — Docker (recommended):**
+The server is on PyPI as `swarm-provenance-mcp` (Python 3.10 or later). Run it without installing, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-docker pull ghcr.io/datafund/swarm-provenance-mcp:latest
+uvx swarm-provenance-mcp
 ```
 
-**Option B — From source:**
-
-The MCP server needs Python 3.10 or later.
-
-```bash
-git clone https://github.com/datafund/swarm_provenance_MCP.git
-cd swarm_provenance_MCP
-pip install -e .
-```
-
-Add to your Claude Desktop config (`claude_desktop_config.json`):
+Add it to your MCP client, for example Claude Desktop (`claude_desktop_config.json`):
 
 ```json
 {
   "mcpServers": {
     "swarm-provenance": {
-      "command": "docker",
-      "args": ["run", "-i", "--rm", "ghcr.io/datafund/swarm-provenance-mcp:latest"],
+      "command": "uvx",
+      "args": ["swarm-provenance-mcp"],
       "env": {
         "SWARM_GATEWAY_URL": "https://provenance-gateway.datafund.io",
         "CHAIN_ENABLED": "true"
@@ -215,7 +202,12 @@ Add to your Claude Desktop config (`claude_desktop_config.json`):
 }
 ```
 
-Or if installed from source, replace `"command"` / `"args"` with `"command": "swarm-provenance-mcp"`.
+`CHAIN_ENABLED=true` turns on the on-chain tools (verify, anchor, lineage). The read-only ones need no wallet key. Without it the server lists only the storage tools.
+
+Other ways to run it:
+
+- `pip install swarm-provenance-mcp`, then use `"command": "swarm-provenance-mcp"` with no `args`.
+- Docker: `"command": "docker"`, `"args": ["run", "-i", "--rm", "-e", "SWARM_GATEWAY_URL", "-e", "CHAIN_ENABLED", "ghcr.io/datafund/swarm-provenance-mcp:latest"]`.
 
 The MCP server uses the gateway's free tier; it cannot make x402 payments.
 
@@ -244,6 +236,10 @@ Feedback: [info@datafund.io](mailto:info@datafund.io).
 
 ## Links
 
+- [dataprovenance.app](https://dataprovenance.app) — the web app: record, verify and trace provenance
+- [npm: @datafund/swarm-provenance](https://www.npmjs.com/package/@datafund/swarm-provenance) — SDK
+- [PyPI: swarm-provenance-cli](https://pypi.org/project/swarm-provenance-cli/) — CLI
+- [PyPI: swarm-provenance-mcp](https://pypi.org/project/swarm-provenance-mcp/) — MCP server
 - [datafund.io](https://datafund.io) — Datafund
 - [github.com/datafund](https://github.com/datafund) — all repos
 
