@@ -101,11 +101,19 @@ Lineage records that one dataset was transformed into another, or that several d
 swarm-prov-upload chain transform <original_hash> <new_hash> -d "Removed PII"
 swarm-prov-upload chain merge <hash1> <hash2> <new_hash> -d "Merged EU and US data"
 
-# Read: sends no transaction and needs no wallet key (CLI 0.14.0 and later)
+# Read: sends no transaction and needs no wallet key (CLI 0.13.0 and later)
 swarm-prov-upload chain get <hash> --follow
 ```
 
-From CLI 0.14.0, `chain get`, `chain get --follow`, `chain verify` and `chain lookup` need no wallet key. `chain balance` and the write commands still need `PROVENANCE_WALLET_KEY`. Older versions need the key for reads too, but it does not need test ETH.
+In every CLI release on PyPI (0.13.0 and later), these read commands need no wallet key:
+
+- `chain get <hash>` and `chain get <hash> --follow`
+- `chain verify <hash>`
+- `chain lookup <Swarm reference>`
+- `chain status <hash>` without `--set`
+- `chain wait <tx>`
+
+`chain balance` and the write commands still need `PROVENANCE_WALLET_KEY`. The older git installs, named `swarm-provenance-uploader`, need the key for reads too, but it does not need test ETH.
 
 **MCP server** (recording needs `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY`; reading the lineage works without them):
 
@@ -135,7 +143,7 @@ await chain.recordTransformation(originalHash, newHash, 'Removed PII');
 await chain.mergeTransform([hash1, hash2], newHash, 'Merged EU and US data');
 ```
 
-All three clients use contract v4 (`0x3945aDfd5Df9ab2F5cB4Ca0eb3D4384CC3650322`) on Base Sepolia by default. With the CLI and MCP server, use contract v3 or v4. They cannot read records on v1 or v2 ([CLI #281](https://github.com/datafund/swarm_provenance_CLI/issues/281), [MCP #296](https://github.com/datafund/swarm_provenance_MCP/issues/296)).
+The `base-sepolia` preset of all three clients uses contract v4 (`0x3945aDfd5Df9ab2F5cB4Ca0eb3D4384CC3650322`). With the CLI and MCP server, use contract v3 or v4. They cannot read records on v1 or v2 ([CLI #281](https://github.com/datafund/swarm_provenance_CLI/issues/281), [MCP #296](https://github.com/datafund/swarm_provenance_MCP/issues/296)).
 
 More detail:
 
@@ -146,7 +154,7 @@ More detail:
 
 ## Quick Start
 
-**Uploads are public.** Anyone with the Swarm reference can read the content. The toolkit does not encrypt anything: the CLI's `--enc` option only adds a label to the metadata. To keep the content private, encrypt the file yourself before you upload it. To record only a fingerprint, do not upload the file. Anchor its data hash (the SHA-256 of the file) on chain instead: `swarm-prov-upload chain anchor <data hash>`. Anchoring needs a wallet with Base Sepolia test ETH. A hash of personal data can still count as personal data. Read the [notes on personal data and the EU General Data Protection Regulation (GDPR)](https://github.com/datafund/swarm_provenance_CLI/blob/main/skills/swarm-provenance-cli/SKILL.md#regulations) in the CLI skill first.
+**Uploads are public.** Anyone with the Swarm reference can read the content. Uploads are not encrypted: the CLI's `--enc` option only adds a label to the metadata. To keep the content private, encrypt the file yourself before you upload it. To record only a fingerprint, do not upload the file. Anchor its data hash (the SHA-256 of the file) on chain instead: `swarm-prov-upload chain anchor <data hash>`. Anchoring needs a wallet with Base Sepolia test ETH. A hash of personal data can still count as personal data. Read the [notes on personal data and the EU General Data Protection Regulation (GDPR)](https://github.com/datafund/swarm_provenance_CLI/blob/main/skills/swarm-provenance-cli/SKILL.md#regulations) in the CLI skill first.
 
 ### SDK (TypeScript)
 
