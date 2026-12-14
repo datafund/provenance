@@ -4,6 +4,20 @@ Store data with cryptographic provenance on the [Swarm](https://ethswarm.org) de
 
 > **Alpha software.** The production gateway takes real payments (USDC on Base mainnet). There are no guarantees, and refunds should not be expected. Spend small amounts, and test on the [staging gateway](#gateway) or the free tier first. Feedback: [info@datafund.io](mailto:info@datafund.io).
 
+## Networks
+
+Payments and anchoring use different networks. You pay the gateway. Anchoring goes from your client straight to the contract, so it is the same whichever gateway you use.
+
+| | Production gateway | Staging gateway |
+|---|---|---|
+| Payments (x402) | Base mainnet, real USDC | Base Sepolia, test USDC |
+| Anchoring | Base Sepolia (testnet) | Base Sepolia (testnet) |
+| Free tier | Yes, 3 requests per minute | Yes, 3 requests per minute |
+
+- The CLI and MCP server anchor on Base Sepolia by default. The SDK has no default: you pass `chain: 'base-sepolia'`.
+- No DataProvenance contract is deployed on Base mainnet yet.
+- For the free tier, send the header `X-Payment-Mode: free`. Gateway URLs and limits are in [Gateway](#gateway).
+
 ## Architecture
 
 ```
@@ -87,11 +101,11 @@ Lineage records that one dataset was transformed into another, or that several d
 swarm-prov-upload chain transform <original_hash> <new_hash> -d "Removed PII"
 swarm-prov-upload chain merge <hash1> <hash2> <new_hash> -d "Merged EU and US data"
 
-# Read: sends no transaction, but the CLI still needs PROVENANCE_WALLET_KEY set
+# Read: sends no transaction and needs no wallet key (CLI 0.14.0 and later)
 swarm-prov-upload chain get <hash> --follow
 ```
 
-The CLI needs `PROVENANCE_WALLET_KEY` for `chain` commands, including reads ([CLI #140](https://github.com/datafund/swarm_provenance_CLI/issues/140)). The key does not need test ETH for a read.
+From CLI 0.14.0, `chain get`, `chain get --follow`, `chain verify` and `chain lookup` need no wallet key. `chain balance` and the write commands still need `PROVENANCE_WALLET_KEY`. Older versions need the key for reads too, but it does not need test ETH.
 
 **MCP server** (recording needs `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY`; reading the lineage works without them):
 
@@ -131,6 +145,8 @@ More detail:
 - Contract: [ConsentsBasedDataProvenance](https://github.com/datafund/ConsentsBasedDataProvenance)
 
 ## Quick Start
+
+**Uploads are public.** Anyone with the Swarm reference can read the content. The toolkit does not encrypt anything: the CLI's `--enc` option only adds a label to the metadata. To keep the content private, encrypt the file yourself before you upload it. To record only a fingerprint, do not upload the file. Anchor its data hash (the SHA-256 of the file) on chain instead: `swarm-prov-upload chain anchor <data hash>`. Anchoring needs a wallet with Base Sepolia test ETH. A hash of personal data can still count as personal data. Read the [notes on personal data and the EU General Data Protection Regulation (GDPR)](https://github.com/datafund/swarm_provenance_CLI/blob/main/skills/swarm-provenance-cli/SKILL.md#regulations) in the CLI skill first.
 
 ### SDK (TypeScript)
 
