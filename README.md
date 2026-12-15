@@ -22,9 +22,12 @@ Payments and anchoring use different networks. You pay the gateway. Anchoring go
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    dataprovenance-app                     │
-│                (Astro + React web UI)                     │
-├──────────────────────────┬──────────────────────────────┤
+│                   dataprovenance.app                    │
+│             (Datafund demo built on the SDK)            │
+└──────────────────────────┬──────────────────────────────┘
+                           │
+                           ▼
+┌──────────────────────────┬──────────────────────────────┐
 │      SDK    │    CLI     │          MCP Server          │
 │     (TS/JS) │  (Python)  │    (AI agent integration)    │
 └───┬─────────┴──┬─────────┴──────────────┬───────────────┘
@@ -65,8 +68,9 @@ The gateway handles Swarm storage, stamp management, and notary signing — it h
 | **SDK** | [swarm_provenance_SDK](https://github.com/datafund/swarm_provenance_SDK) | TypeScript | Library for browser and Node.js apps |
 | **CLI** | [swarm_provenance_CLI](https://github.com/datafund/swarm_provenance_CLI) | Python | Command-line tool for uploads, downloads, chain anchoring, and stamp management |
 | **MCP Server** | [swarm_provenance_MCP](https://github.com/datafund/swarm_provenance_MCP) | Python | AI agent integration via Model Context Protocol, with optional chain anchoring |
-| **App** | [dataprovenance.app](https://dataprovenance.app) (live app) | TypeScript | Web interface for recording, verifying, and tracing data provenance |
 | **Gateway** | [swarm_connect](https://github.com/datafund/swarm_connect) | Python | FastAPI server bridging clients to a Swarm Bee node |
+
+[dataprovenance.app](https://dataprovenance.app) is a Datafund demo built on the toolkit, not a toolkit component.
 
 ## Key Features
 
@@ -83,15 +87,15 @@ The gateway handles Swarm storage, stamp management, and notary signing — it h
 
 - **Blockchain anchoring** — register data hashes on the DataProvenance smart contract (anchoring/contracts on Base Sepolia testnet)
 - **Transformation lineage** — record data transformations and merges, building a provenance DAG. See [Lineage](#lineage).
-- **Storage references** — bidirectional lookup between Swarm hashes and external storage identifiers
+- **Storage references** — bidirectional lookup between data hashes and Swarm references (or other external storage identifiers)
 
 ## Lineage
 
-Lineage records that one dataset was transformed into another, or that several datasets were merged into one. You can then read back the chain of linked records for a hash.
+Lineage records that one dataset was transformed into another, or that several datasets were merged into one. You can then read back the chain of linked records for a data hash.
 
 - Writes need a wallet with Base Sepolia test ETH. Reads send no transaction and cost nothing.
-- Each source hash must already be anchored, owned by your wallet, and active.
-- Do not anchor the new hash first. The transform or merge registers it, and fails with "New data hash already exists" if it is already registered.
+- Each source data hash must already be anchored, owned by your wallet, and active.
+- Do not anchor the new data hash first. The transform or merge registers it, and fails with "New data hash already exists" if it is already registered.
 - Always give a description. The contract rejects an empty one.
 
 **CLI** (install with the `[blockchain]` extra, see [Quick Start](#cli-python)):
@@ -102,27 +106,29 @@ swarm-prov-upload chain transform <original_hash> <new_hash> -d "Removed PII"
 swarm-prov-upload chain merge <hash1> <hash2> <new_hash> -d "Merged EU and US data"
 
 # Read: sends no transaction and needs no wallet key (CLI 0.13.0 and later)
-swarm-prov-upload chain get <hash> --follow
+swarm-prov-upload chain get <data_hash> --follow
 ```
 
 In every CLI release on PyPI (0.13.0 and later), these read commands need no wallet key:
 
-- `chain get <hash>` and `chain get <hash> --follow`
-- `chain verify <hash>`
-- `chain lookup <Swarm reference>`
-- `chain status <hash>` without `--set`
-- `chain wait <tx>`
+- `chain get <data_hash>` and `chain get <data_hash> --follow`
+- `chain verify <data_hash>`
+- `chain lookup <swarm_reference>`
+- `chain status <data_hash>` without `--set`
+- `chain wait <tx_hash>`
+
+In CLI 0.15.0 and later, `chain get <data_hash> --follow` labels each record by its relation to the queried record (`Queried`, `Parent`, `Child`, etc.) rather than "Original" and "Derived". With `--json`, `chain get <data_hash> --json` includes `parents`, and `chain get <data_hash> --follow --json` adds `count` (`depth` is kept as a deprecated alias).
 
 `chain balance` and the write commands still need `PROVENANCE_WALLET_KEY`. The older git installs, named `swarm-provenance-uploader`, need the key for reads too, but it does not need test ETH.
 
-**MCP server** (recording needs `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY`; reading the lineage works without them):
+**MCP server** (recording needs `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY` in the server's env file; reading the lineage works without them):
 
 ```json
 { "name": "record_transform", "arguments": { "original_hash": "<original_hash>", "new_hash": "<new_hash>", "description": "Removed PII" } }
 ```
 
 ```json
-{ "name": "get_provenance_chain", "arguments": { "swarm_hash": "<hash>" } }
+{ "name": "get_provenance_chain", "arguments": { "data_hash": "<data_hash>" } }
 ```
 
 `record_transform` and `record_merge_transform` need `PROVENANCE_WALLET_KEY` set to a wallet with Base Sepolia test ETH. `get_provenance_chain` needs no wallet.
@@ -134,7 +140,7 @@ import { ChainClient, fromPrivateKey } from '@datafund/swarm-provenance/chain';
 
 // Read: no wallet needed
 const reader = new ChainClient({ chain: 'base-sepolia' });
-const records = await reader.getProvenanceChain('<hash>');
+const records = await reader.getProvenanceChain('<data_hash>');
 
 // Write: needs a wallet with Base Sepolia test ETH
 const signer = await fromPrivateKey(privateKey, 'https://sepolia.base.org');
@@ -154,7 +160,7 @@ More detail:
 
 ## Quick Start
 
-**Uploads are public.** Anyone with the Swarm reference can read the content. Uploads are not encrypted: the CLI's `--enc` option only adds a label to the metadata. To keep the content private, encrypt the file yourself before you upload it. To record only a fingerprint, do not upload the file. Anchor its data hash (the SHA-256 of the file) on chain instead: `swarm-prov-upload chain anchor <data hash>`. Anchoring needs a wallet with Base Sepolia test ETH. A hash of personal data can still count as personal data. Read the [notes on personal data and the EU General Data Protection Regulation (GDPR)](https://github.com/datafund/swarm_provenance_CLI/blob/main/skills/swarm-provenance-cli/SKILL.md#regulations) in the CLI skill first.
+**Uploads are public.** Anyone with the Swarm reference can read the content. Uploads are not encrypted: the CLI's `--enc` option only adds a label to the metadata. To keep the content private, encrypt the file yourself before you upload it. To record only a fingerprint, do not upload the file. Anchor its data hash (the SHA-256 of the file) on chain instead: `swarm-prov-upload chain anchor <data_hash>`. Anchoring needs a wallet with Base Sepolia test ETH. A hash of personal data can still count as personal data. Read the [notes on personal data and the EU General Data Protection Regulation (GDPR)](https://github.com/datafund/swarm_provenance_CLI/blob/main/skills/swarm-provenance-cli/SKILL.md#regulations) in the CLI skill first.
 
 ### SDK (TypeScript)
 
@@ -171,7 +177,7 @@ const result = await client.upload('Hello, World!', { standard: 'v1' });
 console.log('Reference:', result.reference);
 ```
 
-The SDK's default payment mode is `payment: 'free'`, which uses the gateway's free tier. SDK x402 payments (`payment: { wallet }`) default to Base Sepolia, so paying on the production gateway needs the Base mainnet network and a spending cap: `payment: { wallet, network: 'eip155:8453', maxAmount: '<USDC>' }`. That spends real USDC. From 0.7.0, `maxAmount` is required on every network except Base Sepolia.
+The SDK's default payment mode is `payment: 'free'`, which uses the gateway's free tier. SDK x402 payments (`payment: { wallet }`) default to Base Sepolia, so paying on the production gateway needs the Base mainnet network and a spending cap: `payment: { wallet, network: 'base', maxAmount: '<USDC>' }`. That spends real USDC. From 0.7.0, `maxAmount` is required on every network except Base Sepolia.
 
 ### CLI (Python)
 
@@ -188,7 +194,7 @@ The command is `swarm-prov-upload`. Paid use with x402 needs the `[x402]` extra,
 swarm-prov-upload --free upload --file /path/to/data.txt --usePool
 
 # Download and verify
-swarm-prov-upload download <swarm_hash> --output-dir ./downloads
+swarm-prov-upload download <swarm_reference> --output-dir ./downloads
 
 # Same upload against the staging gateway (for testing)
 PROVENANCE_GATEWAY_URL=https://provenance-gateway.dev.datafund.io swarm-prov-upload --free upload --file /path/to/data.txt --usePool
@@ -209,23 +215,27 @@ The server is on PyPI as `swarm-provenance-mcp` (Python 3.10 or later). Run it w
 uvx swarm-provenance-mcp
 ```
 
-Add it to your MCP client, for example Claude Desktop (`claude_desktop_config.json`):
+Add it to your MCP host (starts read-only, no wallet key needed). See [Connect your MCP host](https://github.com/datafund/swarm_provenance_MCP#connect-your-mcp-host) for full instructions.
 
-```json
-{
-  "mcpServers": {
-    "swarm-provenance": {
-      "command": "uvx",
-      "args": ["swarm-provenance-mcp"],
-      "env": {
-        "SWARM_GATEWAY_URL": "https://provenance-gateway.datafund.io"
+- **Claude Code** (user scope):
+  ```bash
+  claude mcp add --scope user swarm-provenance -- uvx swarm-provenance-mcp
+  ```
+- **Claude Desktop** (`claude_desktop_config.json`) or **Cursor** (`~/.cursor/mcp.json`):
+  ```json
+  {
+    "mcpServers": {
+      "swarm-provenance": {
+        "command": "uvx",
+        "args": ["swarm-provenance-mcp"]
       }
     }
   }
-}
-```
+  ```
 
-With no settings (0.3.2 and later) the server lists 15 tools: 10 for storage and 5 read-only chain tools (`verify_hash`, `get_provenance`, `get_provenance_chain`, `lookup_by_storage_ref`, `chain_health`), which need no wallet. To anchor hashes and record lineage, set `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY` (a funded Base Sepolia wallet); the server then lists 20 tools. `CHAIN_ENABLED=false` turns the chain tools off.
+With no settings (0.3.2 and later) the server lists 15 tools: 10 for storage and 5 read-only chain tools (`verify_hash`, `get_provenance`, `get_provenance_chain`, `lookup_by_storage_ref`, `chain_health`), which need no wallet. With `CHAIN_ENABLED=true`, the server lists 20 tools — adding `chain_balance` and 4 write tools (`anchor_hash`, `record_transform`, `record_merge_transform`, `set_storage_ref`), which need `PROVENANCE_WALLET_KEY` set to a funded Base Sepolia wallet. Without a usable wallet (0.4.0 and later), those 5 tools stay listed, their descriptions state what is missing, and no next-step hints offer them. `CHAIN_ENABLED=false` turns the chain tools off (10 storage tools).
+
+To enable chain writes, put `CHAIN_ENABLED=true` and `PROVENANCE_WALLET_KEY` in the server's env file (`~/.config/swarm-provenance-mcp/.env`, or the absolute path in `SWARM_PROVENANCE_ENV_FILE`), not in host configs (`claude_desktop_config.json`, `~/.claude.json`, `.mcp.json`, `.cursor/mcp.json`).
 
 Other ways to run it:
 
@@ -259,7 +269,7 @@ Feedback: [info@datafund.io](mailto:info@datafund.io).
 
 ## Links
 
-- [dataprovenance.app](https://dataprovenance.app) — the web app: record, verify and trace provenance
+- [dataprovenance.app](https://dataprovenance.app) — Datafund demo built on the toolkit
 - [npm: @datafund/swarm-provenance](https://www.npmjs.com/package/@datafund/swarm-provenance) — SDK
 - [PyPI: swarm-provenance-cli](https://pypi.org/project/swarm-provenance-cli/) — CLI
 - [PyPI: swarm-provenance-mcp](https://pypi.org/project/swarm-provenance-mcp/) — MCP server
@@ -268,4 +278,4 @@ Feedback: [info@datafund.io](mailto:info@datafund.io).
 
 ## License
 
-MIT
+The MIT license covers this repository and the open-source toolkit packages listed under [Components](#components).
